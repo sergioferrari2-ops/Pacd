@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>COERJ 2026 - Versão Final APK</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+</head>
+<body class="bg-slate-50 font-sans pb-32">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const firebaseConfig = {
+            apiKey: "AIzaSyCHg2b0Iux756-DOy-Tvn9eW1sBrmnZ1tQ",
+            authDomain: "pac-app-d4902.firebaseapp.com",
+            projectId: "pac-app-d4902",
+            storageBucket: "pac-app-d4902.firebasestorage.app",
+            messagingSenderId: "166631220940",
+            appId: "1:166631220940:web:4ae3f20593fb0a301e0469"
+        };
+
+        if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        const { useState, useEffect } = React;
+
+        function App() {
+            const [view, setView] = useState("paciente"); 
+            const [isLogged, setIsLogged] = useState(false);
+            const [trips, setTrips] = useState([]);
+            const [team, setTeam] = useState(["", "", "", ""]);
+            const [step, setStep] = useState({}); 
+            const [form, setForm] = useState({ 
+                patient_name: "", patient_address: "", appointment_date: "", 
+                appointment_time: "", destination_name: "", trip_type: "Só Ida"
+            });
+
+            useEffect(() => {
+                const unsubscribe = db.collection("trips").orderBy("created_at", "desc").onSnapshot((s) => {
+                    setTrips(s.docs.map(d => ({ id: d.id, ...d.data() })));
+                });
+                return () => unsubscribe();
+            }, []);
+
+            const handleLogin = (perfil) => {
+                const senha = prompt(`Senha ${perfil.toUpperCase()}:`);
+                if (senha === "Coerj2026") { setView(perfil); setIsLogged(true); } 
+                else { alert("Senha incorreta!"); }
+            };
+
+            // NOVA FUNÇÃO DE NAVEGAÇÃO COMPATÍVEL COM APK/WEBVIEW
+            const openNav = (address, mode) => {
+                if (!address) return alert("Endereço não preenchido!");
+                
+                const encodedAddr = encodeURIComponent(address);
+                let url = "";
+
+                if (mode === 'waze') {
+                    // Link de fallback para Waze
+                    url = `https://www.waze.com/ul?q=${encodedAddr}&navigate=yes`;
+                } else {
+                    // Link de busca universal do Google Maps (Funciona em APK)
+                    url = `https://www.google.com/maps/search/?api=1&query=${encodedAddr}`;
+                }
+
+                // Em APKs, o window.open pode ser bloqueado se não houver alvo. 
+                // Usamos _system ou _blank para forçar a saída do WebView
+                const win = window.open(url, '_blank');
+                if (!win) {
+                    window.location.href = url; // Fallback caso o popup seja bloqueado
+                }
+            };
+
+            return (
+                <div className="min-h-screen">
+                    <nav className={`p-4 text-white font-black text-center shadow-lg sticky top-0 z-50 ${view === 'paciente' ? 'bg-green-600' : view === 'agente' ? 'bg-blue-600' : 'bg-red-700'}`}>
+                        COERJ 2026 - {view.toUpperCase()}
+                    </nav>
+
+                    <div className="p-4 max-w-md mx-auto">
+                        {isLogged && view === "socorrista" && (
+                            <div className="bg-red-50 p-4 rounded-2xl border-2 border-red-100 mb-6 shadow-sm">
+                                <h3 className="text-[10px] font-black text-red-700 mb-2 uppercase italic tracking-widest">🚑 Equipe em Serviço</h3>
+                                <div className="grid grid-cols-2 gap-2 uppercase">
+                                    {team.map((name, i) => (
+                                        <input key={i} placeholder={`Socorrista ${i+1}`} className="p-2 bg-white border border-red-100 rounded-lg text-[10px] font-bold" value={name} onChange={e => {
+                                            const newTeam = [...team]; newTeam[i] = e.target.value; setTeam(newTeam);
+                                        }} />
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {(view === "paciente" || (view === "agente" && isLogged)) && (
+                            <div className="bg-white p-5 rounded-3xl shadow-xl border-t-8 mb-6" style={{borderColor: view === 'paciente' ? '#16a34a' : '#2563eb'}}>
+                                <form onSubmit={async (e) => {
+                                    e.preventDefault();
+                                    await db.collection("trips").add({...form, status: "Pendente", created_at: Date.now()});
+                                    setForm({...form, patient_name: "", patient_address: "", destination_name: ""});
+                                    alert("Solicitação enviada!");
+                                }} className="space-y-3 font-bold text-sm">
+                                    <input placeholder="Nome do Paciente" className="w-full p-3 bg-gray-50 border rounded-xl shadow-inner" value={form.patient_name} onChange={e => setForm({...form, patient_name: e.target.value})} required />
+                                    <input placeholder="Endereço de Saída" className="w-full p-3 bg-gray-50 border rounded-xl shadow-inner" value={form.patient_address} onChange={e => setForm({...form, patient_address: e.target.value})} required />
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <input type="date" className="p-3 bg-gray-50 border rounded-xl text-xs" value={form.appointment_date} onChange={e => setForm({...form, appointment_date: e.target.value})} required />
+                                        <input type="time" className="p-3 bg-gray-50 border rounded-xl text-xs" value={form.appointment_time} onChange={e => setForm({...form, appointment_time: e.target.value})} required />
+                                    </div>
+                                    <input placeholder="Hospital de Destino" className="w-full p-3 bg-gray-50 border rounded-xl shadow-inner" value={form.destination_name} onChange={e => setForm({...form, destination_name: e.target.value})} required />
+                                    <select className="w-full p-3 bg-gray-50 border rounded-xl text-xs font-black uppercase text-blue-600" value={form.trip_type} onChange={e => setForm({...form, trip_type: e.target.value})}>
+                                        <option value="Só Ida">Só Ida</option>
+                                        <option value="Ida e Volta">Ida e Volta</option>
+                                    </select>
+                                    <button className={`w-full text-white py-4 rounded-2xl font-black shadow-lg uppercase ${view === 'paciente' ? 'bg-green-600' : 'bg-blue-600'}`}>Enviar Chamado</button>
+                                </form>
+                            </div>
+                        )}
+
+                        <div className="space-y-4">
+                            {trips.map(t => (
+                                <div key={t.id} className="bg-white p-4 rounded-2xl shadow border-l-8" style={{borderColor: t.status === 'Pendente' ? '#fb923c' : t.status === 'Em Rota' ? '#3b82f6' : '#22c55e'}}>
+                                    <div className="flex justify-between items-start mb-2 font-bold">
+                                        <div>
+                                            <p className="uppercase text-sm">{t.patient_name}</p>
+                                            <span className="text-[9px] bg-gray-100 px-2 py-0.5 rounded-full text-gray-400 uppercase">{t.trip_type}</span>
+                                        </div>
+                                        {isLogged && <button onClick={() => db.collection("trips").doc(t.id).delete()} className="text-red-100">✕</button>}
+                                    </div>
+
+                                    {view === "socorrista" && isLogged && t.status !== "Concluído" && (
+                                        <div className="mt-3 pt-3 border-t border-dashed space-y-3 font-black">
+                                            {t.status === 'Pendente' ? (
+                                                <button onClick={() => {
+                                                    const n = team.filter(x => x).join(", ");
+                                                    if(!n) return alert("Preencha a equipe!");
+                                                    db.collection("trips").doc(t.id).update({status: 'Em Rota', team: n});
+                                                }} className="w-full bg-red-600 text-white py-3 rounded-xl text-xs uppercase italic">Aceitar</button>
+                                            ) : (
+                                                <div className="space-y-3">
+                                                    <div className="bg-slate-100 p-2 rounded-lg text-center">
+                                                        <p className="text-[9px] text-slate-400 uppercase mb-2">Destino atual: {step[t.id] === 'destino' ? 'Hospital' : 'Casa do Paciente'}</p>
+                                                        <div className="grid grid-cols-2 gap-2">
+                                                            <button onClick={() => openNav(step[t.id] === 'destino' ? t.destination_name : t.patient_address, 'google')} className="bg-blue-600 text-white p-3 rounded-xl text-[10px] shadow">Maps</button>
+                                                            <button onClick={() => openNav(step[t.id] === 'destino' ? t.destination_name : t.patient_address, 'waze')} className="bg-cyan-400 text-white p-3 rounded-xl text-[10px] shadow">Waze</button>
+                                                        </div>
+                                                    </div>
+                                                    {!step[t.id] || step[t.id] === 'paciente' ? (
+                                                        <button onClick={() => setStep({...step, [t.id]: 'destino'})} className="w-full bg-orange-500 text-white py-3 rounded-xl text-xs uppercase italic shadow-md">Cheguei no Paciente</button>
+                                                    ) : (
+                                                        <button onClick={() => db.collection("trips").doc(t.id).update({status: 'Concluído'})} className="w-full bg-gray-900 text-white py-3 rounded-xl text-xs uppercase italic shadow-md">Finalizar no Destino</button>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="fixed bottom-0 left-0 right-0 bg-white border-t flex justify-around p-4 z-50">
+                        <button onClick={() => {setView("paciente"); setIsLogged(false);}} className={`flex flex-col items-center ${view === 'paciente' ? 'text-green-600 scale-110 font-black' : 'text-gray-300 opacity-60'}`}>
+                            <span className="text-2xl">🚑</span><span className="text-[9px] uppercase italic">Paciente</span>
+                        </button>
+                        <button onClick={() => handleLogin("agente")} className={`flex flex-col items-center ${view === 'agente' ? 'text-blue-600 scale-110 font-black' : 'text-gray-300 opacity-60'}`}>
+                            <span className="text-2xl">🔵</span><span className="text-[9px] uppercase italic">Agente</span>
+                        </button>
+                        <button onClick={() => handleLogin("socorrista")} className={`flex flex-col items-center ${view === 'socorrista' ? 'text-red-700 scale-110 font-black' : 'text-gray-300 opacity-60'}`}>
+                            <span className="text-2xl">🆘</span><span className="text-[9px] uppercase italic">Socorrista</span>
+                        </button>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
